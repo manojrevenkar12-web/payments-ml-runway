@@ -1,0 +1,30 @@
+# The simulated payments world. Rates are assumptions; change them and the numbers move.
+seeds: {dev: [1, 2, 3, 4, 5, 6], heldout: [51, 52, 53, 54, 55]}
+weeks: 20
+history_weeks: 6            # weeks 0-5 train the first production model
+tx_per_week: 15000
+merchants: 400
+cards: 24000
+categories: 8
+compromised_per_week: 30     # cards taken over by fraudsters each week (card testing then cash-out)
+ring:                        # a new fraud pattern appears mid-quarter: concept drift
+  start_week: 11
+  category: 5
+  per_week: 60
+chargeback_lag_days: [10, 45]
+fast_label_share: 0.3        # fraud reported by issuers within days (TC40/SAFE-style), before chargebacks
+skew_bug: {start_week: 9, weeks: 4}   # an online feature pipeline release computes the 24h velocity over 1h
+candidates:
+  every_weeks: 2
+  flaws: {leakage: 0.2, short_window: 0.15, slow: 0.1, schema_swap: 0.1}
+costs:
+  false_decline_share: 0.2   # cost of a false decline as a share of its amount (lost margin, friction, churn)
+  engineer_hours_per_manual_release: 16
+  engineer_hours_per_platform_release: 3
+onboarding:
+  models: 6
+  issues: [cents_vs_euros, window_30d_vs_28d, category_codes, timezone, missing_feature, none]
+  requests: 5000
+gpu:
+  series_per_night: 300000
+  online_rps: [2, 40]

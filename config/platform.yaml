@@ -1,0 +1,35 @@
+# Product settings for the ML platform.
+decision:
+  decline_rate: 0.02        # threshold set on training data so the model declines this share
+offline_gate:
+  split: out_of_time         # last labelled week is the holdout; random splits hide leakage
+  min_auc_gain: -0.002       # a candidate may be slightly worse offline and still go to shadow
+shadow:                      # the candidate scores all live traffic without acting on it
+  max_decline_rate_ratio: 1.5   # its decline rate at its own threshold, against the budget
+  min_fast_label_recall_ratio: 0.9   # fraud reported by issuers within days, caught vs production
+  min_fast_labels: 30        # fewer than this and recall is not judged
+canary:                      # same week as shadow, on a slice of cards, through the real serving path
+  share: 0.1
+  max_decline_rate_ratio: 2.0
+  min_volume: 1000           # payments in the slice before the decline guard is judged
+latency:
+  p99_slo_ms: 30
+skew:
+  sample: 2000
+  max_mismatch_share: 0.02   # share of sampled events whose online and offline features differ
+  tolerance: 0.000001
+drift:
+  feature_psi_alert: 0.2
+  fast_label_rate_ratio_alert: 1.5
+parity:
+  min_decision_agreement: 0.995
+  max_abs_score_diff: 0.01
+
+# Time-series foundation model serving. Throughput per GPU type is an assumption for a ~200M-parameter forecaster;
+# replace with measurements from the target model before using the planner for real capacity.
+tsfm:
+  batch_window_hours: 4
+  online_p99_slo_ms: 400
+  instances:
+    - {name: g2-standard-8 (1x L4), usd_per_hour: 0.85, series_per_sec: 120, online_p99_ms: 180}
+    - {name: a2-highgpu-1g (1x A100 40GB), usd_per_hour: 3.67, series_per_sec: 520, online_p99_ms: 90}

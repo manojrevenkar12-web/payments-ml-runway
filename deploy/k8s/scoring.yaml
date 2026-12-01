@@ -1,0 +1,89 @@
+# Card-fraud scoring service on GKE. One Deployment serves production, canary and shadow versions from the registry;
+# the canary slice is a stable hash of the card, so a card sees one model for the whole trial week.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: runway-scoring
+  namespace: ml-serving
+  annotations:
+    iam.gke.io/gcp-service-account: runway-scoring@PROJECT.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runway-scoring
+  namespace: ml-serving
+  labels: {app: runway-scoring}
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: runway-scoring}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels: {app: runway-scoring}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8750"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: runway-scoring
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: runway-scoring}
+      containers:
+        - name: scoring
+          image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+          ports: [{containerPort: 8750, name: http}]
+          env:
+            - {name: MLFLOW_TRACKING_URI, value: "http://mlflow.ml-platform.svc:5000"}
+            - {name: RUNWAY_FEATURE_STORE, value: "redis://memorystore.ml-platform.svc:6379"}
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {memory: 2Gi}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 15
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: runway-scoring
+  namespace: ml-serving
+spec:
+  selector: {app: runway-scoring}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: runway-scoring
+  namespace: ml-serving
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: runway-scoring}
+  minReplicas: 3
+  maxReplicas: 30
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 60}}
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 300}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: runway-scoring
+  namespace: ml-serving
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: runway-scoring}

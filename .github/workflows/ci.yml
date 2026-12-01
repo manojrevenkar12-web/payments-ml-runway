@@ -1,0 +1,69 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests pipelines scripts
+      - run: mypy
+      - run: pytest -q
+      - name: scoring API starts and answers
+        run: |
+          runway serve & sleep 5
+          curl -sf localhost:8750/health
+          curl -sf localhost:8750/metrics | grep -q runway_
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "kfp>=2.7,<3"
+      - name: KFP v2 pipeline compiles and matches the committed YAML
+        run: |
+          cp pipelines/train_pipeline.yaml /tmp/committed.yaml
+          python pipelines/train_pipeline.py
+          python -c "import yaml;a=yaml.safe_load(open('/tmp/committed.yaml'));b=yaml.safe_load(open('pipelines/train_pipeline.yaml'));a.pop('sdkVersion',None);b.pop('sdkVersion',None);assert a['components'].keys()==b['components'].keys(), 'components differ';print(sorted(b['components']))"
+  heldout-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: standard library only
+        run: python scripts/lock.py
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra/terraform fmt -check -diff
+      - run: terraform -chdir=infra/terraform init -backend=false && terraform -chdir=infra/terraform validate
+      - name: GKE manifests are valid Kubernetes
+        run: |
+          curl -sL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary deploy/k8s/*.yaml
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t runway:ci .
+      - name: container serves with no network
+        run: |
+          docker run -d --name api --network none runway:ci
+          sleep 6
+          docker exec api python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8750/health').read())"
+  ui:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: ui}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20, cache: npm, cache-dependency-path: ui/package-lock.json}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

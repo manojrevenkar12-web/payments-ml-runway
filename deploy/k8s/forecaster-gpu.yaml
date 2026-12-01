@@ -1,0 +1,58 @@
+# Time-series foundation model on the L4 pool. The pool scales to zero; the batch job and the small online pool
+# are the only things that wake it. Scoring falls back to a seasonal-naive forecast if this is unavailable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runway-forecaster
+  namespace: ml-serving
+  labels: {app: runway-forecaster}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: runway-forecaster}
+  template:
+    metadata:
+      labels: {app: runway-forecaster}
+    spec:
+      serviceAccountName: runway-scoring
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-l4
+      tolerations:
+        - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: forecaster
+          image: europe-west1-docker.pkg.dev/PROJECT/runway/forecaster:latest
+          ports: [{containerPort: 8080, name: http}]
+          resources:
+            requests: {cpu: "4", memory: 16Gi, nvidia.com/gpu: "1"}
+            limits: {memory: 24Gi, nvidia.com/gpu: "1"}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            initialDelaySeconds: 30
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: runway-forecast-batch
+  namespace: ml-serving
+spec:
+  schedule: "0 */4 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: runway-scoring
+          nodeSelector:
+            cloud.google.com/gke-accelerator: nvidia-l4
+          tolerations:
+            - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+          containers:
+            - name: batch
+              image: europe-west1-docker.pkg.dev/PROJECT/runway/forecaster:latest
+              args: ["batch", "--source", "bq://PROJECT.payments.merchant_volume_daily", "--sink", "bq://PROJECT.forecasts.merchant_volume"]
+              resources:
+                requests: {cpu: "4", memory: 16Gi, nvidia.com/gpu: "1"}
+                limits: {memory: 24Gi, nvidia.com/gpu: "1"}

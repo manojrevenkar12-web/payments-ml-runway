@@ -1,0 +1,272 @@
+{
+ "split": "heldout",
+ "seeds": [
+  51,
+  52,
+  53,
+  54,
+  55
+ ],
+ "designs": [
+  {
+   "name": "STATUS_QUO",
+   "label": "Notebook to production (today's path)",
+   "cost": 166346.48119999998,
+   "fraud_loss": 101957.518,
+   "false_decline": 64388.9632,
+   "recall": 0.656661489431414,
+   "decline_rate": 0.02049338938226683,
+   "releases": 6.0,
+   "promoted": 4.6,
+   "bad_promoted": 2.0,
+   "rejected": 1.4,
+   "rollbacks": 0.2,
+   "skew_days": 28.0,
+   "engineer_hours": 97.6,
+   "weeks_to_prod": 0.0,
+   "vs_platform": [
+    11064.263599999982,
+    3276.8787999999768,
+    20767.768399999983
+   ]
+  },
+  {
+   "name": "PLATFORM",
+   "label": "Runway",
+   "cost": 155282.21760000003,
+   "fraud_loss": 92471.448,
+   "false_decline": 62810.7696,
+   "recall": 0.6904598913211951,
+   "decline_rate": 0.020467997422200002,
+   "releases": 6.0,
+   "promoted": 3.0,
+   "bad_promoted": 0.2,
+   "rejected": 3.0,
+   "rollbacks": 0.0,
+   "skew_days": 0.9905427360278407,
+   "engineer_hours": 18.0,
+   "weeks_to_prod": 1.0,
+   "vs_platform": null
+  },
+  {
+   "name": "A1_NO_SKEW_CHECK",
+   "label": "No online/offline skew check",
+   "cost": 157336.0128,
+   "fraud_loss": 92008.22200000001,
+   "false_decline": 65327.7908,
+   "recall": 0.6912334597905688,
+   "decline_rate": 0.021033703561784203,
+   "releases": 6.0,
+   "promoted": 3.0,
+   "bad_promoted": 0.2,
+   "rejected": 3.0,
+   "rollbacks": 0.0,
+   "skew_days": 28.0,
+   "engineer_hours": 18.0,
+   "weeks_to_prod": 1.0,
+   "vs_platform": [
+    2053.7951999999873,
+    810.8895999999834,
+    3809.464399999991
+   ]
+  },
+  {
+   "name": "A2_NO_CONTRACTS",
+   "label": "No contract check",
+   "cost": 171719.4032,
+   "fraud_loss": 112577.304,
+   "false_decline": 59142.09920000001,
+   "recall": 0.6349342999472395,
+   "decline_rate": 0.018985644745889065,
+   "releases": 6.0,
+   "promoted": 5.0,
+   "bad_promoted": 2.2,
+   "rejected": 1.0,
+   "rollbacks": 0.0,
+   "skew_days": 0.9905427360278407,
+   "engineer_hours": 18.0,
+   "weeks_to_prod": 1.0,
+   "vs_platform": [
+    16437.185599999997,
+    5389.695199999987,
+    28450.30039999999
+   ]
+  },
+  {
+   "name": "A3_NO_SHADOW_CANARY",
+   "label": "No shadow or canary",
+   "cost": 153461.75879999998,
+   "fraud_loss": 90788.61000000002,
+   "false_decline": 62673.1488,
+   "recall": 0.6963418333386876,
+   "decline_rate": 0.020414455648191103,
+   "releases": 6.0,
+   "promoted": 3.0,
+   "bad_promoted": 0.2,
+   "rejected": 3.0,
+   "rollbacks": 0.0,
+   "skew_days": 0.9905427360278407,
+   "engineer_hours": 18.0,
+   "weeks_to_prod": 0.0,
+   "vs_platform": [
+    -1820.458800000028,
+    -3495.2592000000295,
+    -433.96480000002776
+   ]
+  },
+  {
+   "name": "A4_RANDOM_SPLIT",
+   "label": "Random-split offline gate",
+   "cost": 155751.97759999998,
+   "fraud_loss": 92388.584,
+   "false_decline": 63363.393599999996,
+   "recall": 0.6893323215059026,
+   "decline_rate": 0.02047692214461829,
+   "releases": 6.0,
+   "promoted": 2.8,
+   "bad_promoted": 0.4,
+   "rejected": 3.2,
+   "rollbacks": 0.0,
+   "skew_days": 0.9905427360278407,
+   "engineer_hours": 18.0,
+   "weeks_to_prod": 1.0,
+   "vs_platform": [
+    469.75999999999186,
+    -153.49760000000242,
+    1480.749599999987
+   ]
+  }
+ ],
+ "live_weeks": [
+  6,
+  19
+ ],
+ "caught_by": {
+  "contract check": 2.5999999999999996,
+  "offline gate": 0.4
+ },
+ "events": [
+  "week 8: candidate from week 8 (slow) stopped at contract check: estimated p99 40 ms over the 30 ms SLO",
+  "week 9: skew check: 25% of sampled payments differ online vs offline (card_tx_24h); pipeline release rolled back",
+  "week 11: candidate from week 10 (none) promoted after shadow and canary",
+  "week 12: candidate from week 12 (leakage) stopped at contract check: uses features not served online: chargeback_signal",
+  "week 14: candidate from week 14 (leakage) stopped at contract check: uses features not served online: chargeback_signal",
+  "week 16: candidate from week 16 (slow) stopped at contract check: estimated p99 40 ms over the 30 ms SLO",
+  "week 18: candidate from week 18 (schema_swap) stopped at contract check: model was trained on a different feature order than its metadata says"
+ ],
+ "onboarding": [
+  {
+   "issue": "Different category codes",
+   "caught": 1.0,
+   "agreement": 0.95068,
+   "harm": 276.9508,
+   "fix_days": 1.0,
+   "worst": [
+    "category_code"
+   ]
+  },
+  {
+   "issue": "Amounts in cents, ours in euros",
+   "caught": 1.0,
+   "agreement": 0.91236,
+   "harm": 477.2823,
+   "fix_days": 0.5,
+   "worst": [
+    "amount_cents"
+   ]
+  },
+  {
+   "issue": "Input we do not store (bank-account age)",
+   "caught": 1.0,
+   "agreement": 0.82456,
+   "harm": 825.3099999999998,
+   "fix_days": 5.0,
+   "worst": [
+    "bank_account_age_days"
+   ]
+  },
+  {
+   "issue": "No issue",
+   "caught": 0.0,
+   "agreement": 1.0,
+   "harm": 0.0,
+   "fix_days": 0.0,
+   "worst": []
+  },
+  {
+   "issue": "Hours in UTC, ours local",
+   "caught": 1.0,
+   "agreement": 0.9734399999999999,
+   "harm": 148.45030000000003,
+   "fix_days": 0.5,
+   "worst": [
+    "hour_utc"
+   ]
+  },
+  {
+   "issue": "30-day failure window, ours is 28 days",
+   "caught": 1.0,
+   "agreement": 0.98504,
+   "harm": 98.73970000000001,
+   "fix_days": 3.0,
+   "worst": [
+    "failures_30d"
+   ]
+  }
+ ],
+ "gpu": {
+  "planner_usd_month": 862.26,
+  "a100_always_on_usd_month": 2642.4,
+  "l4_always_on_usd_month": 1224.0,
+  "slo_met_days": 30.0,
+  "days": 30.0,
+  "planner_instance": "g2-standard-8 (1x L4)"
+ },
+ "per_seed": [
+  {
+   "seed": 51,
+   "STATUS_QUO": 173863.066,
+   "PLATFORM": 144321.298,
+   "A1_NO_SKEW_CHECK": 144794.32,
+   "A2_NO_CONTRACTS": 180173.04,
+   "A3_NO_SHADOW_CANARY": 144571.936,
+   "A4_RANDOM_SPLIT": 144321.298
+  },
+  {
+   "seed": 52,
+   "STATUS_QUO": 156937.086,
+   "PLATFORM": 153440.20800000004,
+   "A1_NO_SKEW_CHECK": 154237.918,
+   "A2_NO_CONTRACTS": 160669.514,
+   "A3_NO_SHADOW_CANARY": 152601.774,
+   "A4_RANDOM_SPLIT": 155775.81000000003
+  },
+  {
+   "seed": 53,
+   "STATUS_QUO": 167356.772,
+   "PLATFORM": 153303.986,
+   "A1_NO_SKEW_CHECK": 158686.162,
+   "A2_NO_CONTRACTS": 164089.94200000004,
+   "A3_NO_SHADOW_CANARY": 151976.126,
+   "A4_RANDOM_SPLIT": 152920.242
+  },
+  {
+   "seed": 54,
+   "STATUS_QUO": 164836.948,
+   "PLATFORM": 157767.814,
+   "A1_NO_SKEW_CHECK": 159870.898,
+   "A2_NO_CONTRACTS": 185234.784,
+   "A3_NO_SHADOW_CANARY": 155684.50999999998,
+   "A4_RANDOM_SPLIT": 158164.756
+  },
+  {
+   "seed": 55,
+   "STATUS_QUO": 168738.53399999999,
+   "PLATFORM": 167577.782,
+   "A1_NO_SKEW_CHECK": 169090.766,
+   "A2_NO_CONTRACTS": 168429.736,
+   "A3_NO_SHADOW_CANARY": 162474.44799999997,
+   "A4_RANDOM_SPLIT": 167577.782
+  }
+ ]
+}

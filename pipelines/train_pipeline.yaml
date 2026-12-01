@@ -1,0 +1,472 @@
+# PIPELINE DEFINITION
+# Name: card-fraud-train
+# Description: Features, train, out-of-time gate, contract check, register
+# Inputs:
+#    decline_rate: float [Default: 0.02]
+#    end_ts: int
+#    kind: str [Default: 'lightgbm']
+#    leaves: int [Default: 31.0]
+#    min_gain: float [Default: -0.002]
+#    p99_slo_ms: float [Default: 30.0]
+#    production_auc: float
+#    project: str
+#    start_ts: int
+#    table: str
+#    tracking_uri: str
+#    trees: int [Default: 300.0]
+components:
+  comp-build-features:
+    executorLabel: exec-build-features
+    inputDefinitions:
+      parameters:
+        end_ts:
+          parameterType: NUMBER_INTEGER
+        project:
+          parameterType: STRING
+        start_ts:
+          parameterType: NUMBER_INTEGER
+        table:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        features:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-contract-check:
+    executorLabel: exec-contract-check
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        p99_slo_ms:
+          parameterType: NUMBER_DOUBLE
+  comp-out-of-time-gate:
+    executorLabel: exec-out-of-time-gate
+    inputDefinitions:
+      artifacts:
+        features:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        min_gain:
+          parameterType: NUMBER_DOUBLE
+        production_auc:
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+  comp-register:
+    executorLabel: exec-register
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        auc:
+          parameterType: NUMBER_DOUBLE
+        name:
+          parameterType: STRING
+        tracking_uri:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-train:
+    executorLabel: exec-train
+    inputDefinitions:
+      artifacts:
+        features:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        decline_rate:
+          parameterType: NUMBER_DOUBLE
+        kind:
+          parameterType: STRING
+        leaves:
+          parameterType: NUMBER_INTEGER
+        trees:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+deploymentSpec:
+  executors:
+    exec-build-features:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - build_features
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.2'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef build_features(project: str, table: str, start_ts: int, end_ts:\
+          \ int, features: dsl.Output[dsl.Dataset]) -> None:\n    \"\"\"Reads payment\
+          \ events from BigQuery and computes features with runway.core.features.offline\
+          \ (one definition).\"\"\"\n    import numpy as np\n    from google.cloud\
+          \ import bigquery\n\n    from runway.core.features import Events, offline\n\
+          \n    q = f\"SELECT * FROM `{table}` WHERE ts >= {start_ts} AND ts < {end_ts}\
+          \ ORDER BY ts\"\n    df = bigquery.Client(project=project).query(q).to_dataframe()\n\
+          \    e = Events(**{c: df[c].to_numpy() for c in Events.__dataclass_fields__})\n\
+          \    np.savez(features.path, x=offline(e), y=df[\"label\"].to_numpy(), ts=df[\"\
+          ts\"].to_numpy())\n\n"
+        image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+        resources:
+          cpuLimit: 4.0
+          memoryLimit: 16.0
+          resourceCpuLimit: '4'
+          resourceMemoryLimit: 16G
+    exec-contract-check:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - contract_check
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.2'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef contract_check(model: dsl.Input[dsl.Model], p99_slo_ms: float)\
+          \ -> None:\n    \"\"\"Inputs served online at this version, trained order\
+          \ matches metadata, fits the latency budget.\"\"\"\n    import pickle\n\n\
+          \    from runway.core.contracts import check\n    from runway.core.features\
+          \ import FEATURE_VERSION, FEATURES\n\n    with open(model.path, \"rb\")\
+          \ as f:\n        m = pickle.load(f)\n    problems = check(m, FEATURES, FEATURE_VERSION,\
+          \ p99_slo_ms)\n    if problems:\n        raise RuntimeError(\"; \".join(problems))\n\
+          \n"
+        image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+    exec-out-of-time-gate:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - out_of_time_gate
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.2'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef out_of_time_gate(features: dsl.Input[dsl.Dataset], model: dsl.Input[dsl.Model],\
+          \ production_auc: float, min_gain: float) -> float:\n    \"\"\"Scores the\
+          \ held-back most recent week. Fails the run if the candidate is clearly\
+          \ worse than production.\"\"\"\n    import pickle\n\n    import numpy as\
+          \ np\n    from sklearn.metrics import roc_auc_score\n\n    d = np.load(features.path\
+          \ + \".npz\")\n    hold = d[\"ts\"] >= d[\"ts\"].max() - 7 * 86400\n   \
+          \ with open(model.path, \"rb\") as f:\n        m = pickle.load(f)\n    auc\
+          \ = float(roc_auc_score(d[\"y\"][hold], m.model.predict(d[\"x\"][hold])))\n\
+          \    if auc - production_auc < min_gain:\n        raise RuntimeError(f\"\
+          out-of-time AUC {auc:.4f} vs production {production_auc:.4f}\")\n    return\
+          \ auc\n\n"
+        image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+    exec-register:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - register
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.2'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef register(model: dsl.Input[dsl.Model], auc: float, tracking_uri:\
+          \ str, name: str) -> str:\n    \"\"\"Logs to MLflow and registers the version\
+          \ at stage 'shadow'; promotion happens in the serving rollout.\"\"\"\n \
+          \   import pickle\n\n    import mlflow\n\n    mlflow.set_tracking_uri(tracking_uri)\n\
+          \    with open(model.path, \"rb\") as f:\n        m = pickle.load(f)\n \
+          \   with mlflow.start_run(run_name=f\"{name}-{m.kind}\"):\n        mlflow.log_params({\"\
+          kind\": m.kind, \"trees\": m.trees, \"leaves\": m.leaves, \"feature_version\"\
+          : m.feature_version})\n        mlflow.log_metric(\"oot_auc\", auc)\n   \
+          \     mlflow.log_artifact(model.path, \"model\")\n        uri = mlflow.get_artifact_uri(\"\
+          model\")\n    v = mlflow.register_model(uri, name)\n    mlflow.MlflowClient().set_model_version_tag(name,\
+          \ v.version, \"stage\", \"shadow\")\n    return str(v.version)\n\n"
+        image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+    exec-train:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.18.2'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train(features: dsl.Input[dsl.Dataset], kind: str, trees: int,\
+          \ leaves: int, decline_rate: float, model: dsl.Output[dsl.Model]) -> None:\n\
+          \    \"\"\"Trains on everything except the most recent week; that week is\
+          \ kept for the out-of-time gate.\"\"\"\n    import pickle\n\n    import\
+          \ lightgbm as lgb\n    import numpy as np\n    import pandas as pd\n   \
+          \ import xgboost as xgb\n\n    from runway.core.features import FEATURE_VERSION,\
+          \ FEATURES\n    from runway.core.models import TreeModel\n    from runway.core.registry\
+          \ import ModelVersion, snapshot_hash\n\n    d = np.load(features.path +\
+          \ \".npz\")\n    tr = d[\"ts\"] < d[\"ts\"].max() - 7 * 86400\n    x = pd.DataFrame(d[\"\
+          x\"][tr], columns=list(FEATURES))\n    y = d[\"y\"][tr]\n    est = (lgb.LGBMClassifier(n_estimators=trees,\
+          \ num_leaves=leaves, learning_rate=0.05, verbose=-1) if kind == \"lightgbm\"\
+          \n           else xgb.XGBClassifier(n_estimators=trees, max_leaves=leaves,\
+          \ tree_method=\"hist\", learning_rate=0.05)).fit(x, y)\n    tm = TreeModel(est)\n\
+          \    thr = float(np.quantile(tm.predict(x.to_numpy()), 1 - decline_rate))\n\
+          \    mv = ModelVersion(\"card-fraud\", 0, kind, FEATURES, FEATURE_VERSION,\
+          \ thr, tm, trees=trees, leaves=leaves,\n                      lineage={\"\
+          training_data\": snapshot_hash(x.to_numpy(), y, features.uri)})\n    with\
+          \ open(model.path, \"wb\") as f:\n        pickle.dump(mv, f)\n\n"
+        image: europe-west1-docker.pkg.dev/PROJECT/runway/runway:latest
+        resources:
+          cpuLimit: 8.0
+          memoryLimit: 32.0
+          resourceCpuLimit: '8'
+          resourceMemoryLimit: 32G
+pipelineInfo:
+  description: Features, train, out-of-time gate, contract check, register
+  name: card-fraud-train
+root:
+  dag:
+    tasks:
+      build-features:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-build-features
+        inputs:
+          parameters:
+            end_ts:
+              componentInputParameter: end_ts
+            project:
+              componentInputParameter: project
+            start_ts:
+              componentInputParameter: start_ts
+            table:
+              componentInputParameter: table
+        taskInfo:
+          name: build-features
+      contract-check:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-contract-check
+        dependentTasks:
+        - out-of-time-gate
+        - train
+        inputs:
+          artifacts:
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train
+          parameters:
+            p99_slo_ms:
+              componentInputParameter: p99_slo_ms
+        taskInfo:
+          name: contract-check
+      out-of-time-gate:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-out-of-time-gate
+        dependentTasks:
+        - build-features
+        - train
+        inputs:
+          artifacts:
+            features:
+              taskOutputArtifact:
+                outputArtifactKey: features
+                producerTask: build-features
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train
+          parameters:
+            min_gain:
+              componentInputParameter: min_gain
+            production_auc:
+              componentInputParameter: production_auc
+        taskInfo:
+          name: out-of-time-gate
+      register:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-register
+        dependentTasks:
+        - contract-check
+        - out-of-time-gate
+        - train
+        inputs:
+          artifacts:
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train
+          parameters:
+            auc:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: out-of-time-gate
+            name:
+              runtimeValue:
+                constant: card-fraud
+            tracking_uri:
+              componentInputParameter: tracking_uri
+        taskInfo:
+          name: register
+      train:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train
+        dependentTasks:
+        - build-features
+        inputs:
+          artifacts:
+            features:
+              taskOutputArtifact:
+                outputArtifactKey: features
+                producerTask: build-features
+          parameters:
+            decline_rate:
+              componentInputParameter: decline_rate
+            kind:
+              componentInputParameter: kind
+            leaves:
+              componentInputParameter: leaves
+            trees:
+              componentInputParameter: trees
+        taskInfo:
+          name: train
+  inputDefinitions:
+    parameters:
+      decline_rate:
+        defaultValue: 0.02
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      end_ts:
+        parameterType: NUMBER_INTEGER
+      kind:
+        defaultValue: lightgbm
+        isOptional: true
+        parameterType: STRING
+      leaves:
+        defaultValue: 31.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      min_gain:
+        defaultValue: -0.002
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      p99_slo_ms:
+        defaultValue: 30.0
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      production_auc:
+        parameterType: NUMBER_DOUBLE
+      project:
+        parameterType: STRING
+      start_ts:
+        parameterType: NUMBER_INTEGER
+      table:
+        parameterType: STRING
+      tracking_uri:
+        parameterType: STRING
+      trees:
+        defaultValue: 300.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.2
